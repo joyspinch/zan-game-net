@@ -4,7 +4,7 @@ UDP/TCP socket transport bridges and authoritative network host/client adapters 
 
 ## Local development
 
-Place this checkout at `packages/Zan.Game.Net` in your Zan project. The package manifest is [zan.pkg](zan.pkg) and the sources are under [src/](src/).
+Place this checkout at `.zan-packages/Zan.Game.Net` in your Zan project. The package manifest is [zan.pkg](zan.pkg) and the sources are under [src/](src/).
 
 Direct dependencies
 

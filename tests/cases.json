@@ -1,0 +1,22 @@
+{
+  "multiplayer_aoi_authoritative": {
+    "arc": true,
+    "out": "tests/conformance/multiplayer_aoi_authoritative.out",
+    "src": "tests/conformance/multiplayer_aoi_authoritative.zan"
+  },
+  "multiplayer_kcp_server_snapshot": {
+    "arc": true,
+    "out": "tests/conformance/multiplayer_kcp_server_snapshot.out",
+    "src": "tests/conformance/multiplayer_kcp_server_snapshot.zan"
+  },
+  "multiplayer_realtime_transport": {
+    "arc": true,
+    "out": "tests/conformance/multiplayer_realtime_transport.out",
+    "src": "tests/conformance/multiplayer_realtime_transport.zan"
+  },
+  "render_net_markup_round27": {
+    "arc": true,
+    "out": "tests/conformance/render_net_markup_round27.out",
+    "src": "tests/conformance/render_net_markup_round27.zan"
+  }
+}

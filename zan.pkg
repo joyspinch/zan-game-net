@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "UDP/TCP socket transport bridges and authoritative network host/client adapters for Zan.Game (decoupled from deterministic Zan.Game core for S25 isolation)"
 author = "Zan Team"
 license = "MIT"
-capabilities = ["Clipboard", "File", "Native", "Net", "Process", "Registry"]
+capabilities = ["Native", "Net"]
 
 [dependencies]
 Zan.Game = { version = "^1.0.0", source = "github:joyspinch/zan-game#main" }

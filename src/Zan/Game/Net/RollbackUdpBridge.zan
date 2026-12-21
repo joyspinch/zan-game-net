@@ -40,6 +40,12 @@ public class RollbackUdpBridge {
     public int ChecksumMatches { get { return this.checksumMatches; } }
     public int ChecksumMismatches { get { return this.checksumMismatches; } }
 
+    // 单调用完成“发送本帧输入 + 抽取远端输入与校验和 + 必要时自动回滚重放”。
+    public int Tick(int frameIndex, int localInputMask) {
+        this.SendLocalInput(frameIndex, localInputMask);
+        return this.PumpIncoming();
+    }
+
     public bool SendLocalInput(int frameIndex, int inputMask) {
         if (this.kcp == null) { return false; }
         byte[] buf = this.txBuf;

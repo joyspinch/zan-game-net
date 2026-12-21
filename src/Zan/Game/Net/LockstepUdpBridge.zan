@@ -88,6 +88,37 @@ public class LockstepUdpBridge {
         return false;
     }
 
+    // 直接编码 List<PlayerCommand> 权威帧，免调用侧数组拷贝。
+    public bool SendAuthorityFrame(int frameIdx, List<PlayerCommand> cmds) {
+        if (this.kcp == null) { return false; }
+        int n = cmds != null ? cmds.Count : 0;
+        if (n > 256) { n = 256; }
+        int totalLen = 7 + n * CMD_BYTES;
+        if (this.txBuf == null || this.txBuf.Length < totalLen) {
+            this.txBuf = new byte[totalLen];
+        }
+        this.txBuf[0] = (byte)MSG_AUTH_FRAME;
+        WriteI32(this.txBuf, 1, frameIdx);
+        this.txBuf[5] = (byte)(n & 255);
+        this.txBuf[6] = (byte)((n >> 8) & 255);
+        int off = 7;
+        for (int i = 0; i < n; i = i + 1) {
+            PlayerCommand c = cmds[i];
+            WriteI32(this.txBuf, off, c != null ? c.playerId : 0);
+            WriteI32(this.txBuf, off + 4, c != null ? c.cmdType : 0);
+            WriteI32(this.txBuf, off + 8, c != null ? (int)(c.targetX * 1000.0) : 0);
+            WriteI32(this.txBuf, off + 12, c != null ? (int)(c.targetY * 1000.0) : 0);
+            WriteI32(this.txBuf, off + 16, c != null ? c.targetId : 0);
+            WriteI32(this.txBuf, off + 20, c != null ? c.extraParam : 0);
+            off = off + CMD_BYTES;
+        }
+        if (this.kcp.Send(this.txBuf, 0, totalLen) == 0) {
+            this.framesSent = this.framesSent + 1;
+            return true;
+        }
+        return false;
+    }
+
     // 抽取 KCP 中所有完整到达的权威帧并投喂给 LockstepManager（复用 rxBuf 消除每包 byte[] 分配）。
     public int PumpIncoming() {
         if (this.kcp == null || this.lockstep == null) { return 0; }

@@ -1,0 +1,10 @@
+using Zan.Game.Server.Network;
+
+namespace Zan.Game.Net;
+
+// 帧级传输安全/变换钩子：在 FramedTcpConnection 串行发送槽位内执行 AEAD 封装（保证线上序号与 TCP 字节流严格一致），
+// 在拆包出口执行 AEAD 验签解密与重放拦截。
+public interface IPacketTransform {
+    Packet SealOutbound(Packet plain);
+    Packet OpenInbound(Packet wire, out bool fatalError);
+}

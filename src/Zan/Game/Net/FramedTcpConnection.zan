@@ -9,15 +9,19 @@ namespace Zan.Game.Net;
 // 将 PacketFramer 真正接上异步 TCP Socket 的长连接封装：
 // 1. 完整处理 TCP 半包/粘包拆包（内部持续喂入 PacketFramer）；
 // 2. 支持直接关联 Game.Server.Network.Session，在断线重连后自动从 Outbox 补发未确认报文；
-// 3. 内置每连接协程安全写队列（lock + Queue<AsyncGate>，绝不跨 await 持锁），彻底消除多人并发广播时的 sendScratch/seq 竞态。
+// 3. 内置每连接协程安全有界写队列（lock + Queue<AsyncGate>，绝不跨 await 持锁）与慢客户端背压断连保护；
+// 4. 支持在串行发送槽位内挂载 IPacketTransform（如 X25519 + AES-256-GCM AEAD），确保密文序号与 TCP 发送顺序严格一致。
 public class FramedTcpConnection : IDisposable {
     private Socket socket;
     private PacketFramer framer;
     private byte[] recvScratch;
     private byte[] sendScratch;
     private Session boundSession;
+    private IPacketTransform transform;
     private int nextSeq;
     private bool closed;
+    private bool droppedByBackpressure;
+    private int maxSendQueueDepth;
     private object sendLock;
     private bool sending;
     private List<AsyncGate?> sendWaiters;
@@ -29,8 +33,11 @@ public class FramedTcpConnection : IDisposable {
         this.recvScratch = new byte[4096];
         this.sendScratch = new byte[512];
         this.boundSession = null;
+        this.transform = null;
         this.nextSeq = 1;
         this.closed = sock == null;
+        this.droppedByBackpressure = false;
+        this.maxSendQueueDepth = 0;
         this.sendLock = new object();
         this.sending = false;
         this.sendWaiters = new List<AsyncGate?>();
@@ -41,22 +48,62 @@ public class FramedTcpConnection : IDisposable {
     }
 
     public bool IsClosed { get { return this.closed; } }
+    public bool DroppedByBackpressure { get { return this.droppedByBackpressure; } }
     public Session BoundSession { get { return this.boundSession; } }
+    public bool HasTransform { get { return this.transform != null; } }
+
+    public int MaxSendQueueDepth {
+        get { return this.maxSendQueueDepth; }
+        set { this.maxSendQueueDepth = value >= 0 ? value : 0; }
+    }
+
+    public int PendingSendCount {
+        get {
+            lock (this.sendLock) {
+                int d = this.sendWaiters.Count - this.sendWaiterHead;
+                return d > 0 ? d : 0;
+            }
+        }
+    }
+
+    public string RemoteIp() {
+        Socket s = this.socket;
+        if (s == null || this.closed) { return ""; }
+        string ip = s.RemoteIp();
+        return ip != null ? ip : "";
+    }
 
     public void AttachSession(Session session) {
         this.boundSession = session;
     }
 
+    public void AttachTransform(IPacketTransform packetTransform) {
+        lock (this.sendLock) {
+            this.transform = packetTransform;
+        }
+    }
+
     private async bool AcquireSendSlotAsync() {
         AsyncGate myGate = null;
+        bool dropSlow = false;
         lock (this.sendLock) {
             if (this.closed || this.socket == null) { return false; }
             if (!this.sending) {
                 this.sending = true;
                 return true;
             }
-            myGate = new AsyncGate();
-            this.sendWaiters.Add(myGate);
+            int queued = this.sendWaiters.Count - this.sendWaiterHead;
+            if (this.maxSendQueueDepth > 0 && queued >= this.maxSendQueueDepth) {
+                this.droppedByBackpressure = true;
+                dropSlow = true;
+            } else {
+                myGate = new AsyncGate();
+                this.sendWaiters.Add(myGate);
+            }
+        }
+        if (dropSlow) {
+            this.Close();
+            return false;
         }
         bool ok = false;
         try {
@@ -109,6 +156,7 @@ public class FramedTcpConnection : IDisposable {
         Socket sock = Socket.Tcp();
         if (sock == null || sock.Handle < 0) { return null; }
         Socket.SetNonBlocking(sock.Handle);
+        Socket.SetNoDelay(sock.Handle);
         int rc = await sock.ConnectAsync(host, port, timeoutMs > 0 ? timeoutMs : 5000);
         if (rc != 0) {
             sock.Close();
@@ -117,7 +165,7 @@ public class FramedTcpConnection : IDisposable {
         return new FramedTcpConnection(sock);
     }
 
-    // 发送一条二进制封包（协程并发安全，严格串行写入底层 Socket）；若已绑定 Session，同时写入 Outbox 以备断线重连补发。
+    // 发送一条二进制封包（协程并发安全，严格串行写入底层 Socket）；若已挂载 AEAD 变换则在串行槽位内封装。
     public async bool SendPacketAsync(Packet packet) {
         if (this.closed || this.socket == null || packet == null) { return false; }
         bool acquired = await this.AcquireSendSlotAsync();
@@ -131,7 +179,16 @@ public class FramedTcpConnection : IDisposable {
             if (this.boundSession != null) {
                 this.boundSession.EnqueueOutbox(packet);
             }
-            int wireLen = PacketFramer.EncodeInto(packet, ref this.sendScratch);
+            Packet outPkt = packet;
+            IPacketTransform tf = this.transform;
+            if (tf != null) {
+                outPkt = tf.SealOutbound(packet);
+                if (outPkt == null) {
+                    this.Close();
+                    return false;
+                }
+            }
+            int wireLen = PacketFramer.EncodeInto(outPkt, ref this.sendScratch);
             Socket s = this.socket;
             if (s == null) { return false; }
             int sent = await s.SendBytesAsync(this.sendScratch, 0, wireLen);
@@ -163,7 +220,16 @@ public class FramedTcpConnection : IDisposable {
             for (int i = 0; i < pending.Length; i = i + 1) {
                 Packet p = pending[i];
                 if (p == null) { continue; }
-                int wireLen = PacketFramer.EncodeInto(p, ref this.sendScratch);
+                Packet outPkt = p;
+                IPacketTransform tf = this.transform;
+                if (tf != null) {
+                    outPkt = tf.SealOutbound(p);
+                    if (outPkt == null) {
+                        this.Close();
+                        return replayed;
+                    }
+                }
+                int wireLen = PacketFramer.EncodeInto(outPkt, ref this.sendScratch);
                 Socket s = this.socket;
                 if (s == null) { return replayed; }
                 int sent = await s.SendBytesAsync(this.sendScratch, 0, wireLen);
@@ -179,12 +245,25 @@ public class FramedTcpConnection : IDisposable {
         }
     }
 
-    // 异步读取直到拼出一条完整 Packet（自动跨多次 Recv 拼接半包、保留后续粘包）。
-    // 对端关闭或超时返回 null。
+    private Packet UnwrapReadyPacket(Packet raw) {
+        if (raw == null) { return null; }
+        IPacketTransform tf = this.transform;
+        if (tf == null) { return raw; }
+        bool fatal = false;
+        Packet opened = tf.OpenInbound(raw, out fatal);
+        if (fatal || opened == null) {
+            this.Close();
+            return null;
+        }
+        return opened;
+    }
+
+    // 异步读取直到拼出一条完整 Packet（自动跨多次 Recv 拼接半包、保留后续粘包、若有 AEAD 则自动认证解密）。
+    // 对端关闭、超时或 AEAD 校验失败返回 null。
     public async Packet ReceivePacketAsync(int timeoutMs) {
         if (this.closed || this.socket == null) { return null; }
         Packet ready = this.framer.Poll();
-        if (ready != null) { return ready; }
+        if (ready != null) { return this.UnwrapReadyPacket(ready); }
         if (this.framer.HasError) {
             this.Close();
             return null;
@@ -202,7 +281,7 @@ public class FramedTcpConnection : IDisposable {
             }
             this.framer.Feed(this.recvScratch, 0, n);
             ready = this.framer.Poll();
-            if (ready != null) { return ready; }
+            if (ready != null) { return this.UnwrapReadyPacket(ready); }
             if (this.framer.HasError) {
                 this.Close();
                 return null;

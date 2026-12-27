@@ -40,6 +40,7 @@ public class FramedTcpServer : IDisposable {
         nint cfd = await AsyncSocket.Accept(this.listenFd);
         if (cfd < 0) { return null; }
         Socket.SetNonBlocking(cfd);
+        Socket.SetNoDelay(cfd);
         return new FramedTcpConnection(new Socket(cfd));
     }
 

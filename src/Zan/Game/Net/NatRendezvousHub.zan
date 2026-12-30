@@ -9,7 +9,7 @@ public class NatRendezvousHub : IDisposable {
     private const int MaxPeersPerRoom = 32;
     private const int MaxNameLen = 64;
 
-    private UdpClient udp;
+    private UdpClient? udp;
     private Dictionary<string, List<NatPeerEndpoint>> rooms;
     private int registeredCount;
 
@@ -19,8 +19,8 @@ public class NatRendezvousHub : IDisposable {
         this.registeredCount = 0;
     }
 
-    public static NatRendezvousHub Bind(string host, int port) {
-        UdpClient u = UdpClient.Bind(host, port);
+    public static NatRendezvousHub? Bind(string host, int port) {
+        UdpClient? u = UdpClient.Bind(host, port);
         if (u == null) { return null; }
         return new NatRendezvousHub(u);
     }
@@ -41,7 +41,7 @@ public class NatRendezvousHub : IDisposable {
         if (this.udp == null) { return 0; }
         int handled = 0;
         for (int i = 0; i < 64; i = i + 1) {
-            string msg = Socket.RecvFromPeer(this.udp.GetSocket(), 512);
+            string msg = Socket.RecvFromPeer(this.udp!.GetSocket(), 512);
             if (msg == null || msg.Length == 0) { break; }
             string ip = Socket.PeerIp();
             int port = Socket.PeerPort();
@@ -70,7 +70,7 @@ public class NatRendezvousHub : IDisposable {
             list = new List<NatPeerEndpoint>();
             this.rooms[room] = list;
         }
-        NatPeerEndpoint self = null;
+        NatPeerEndpoint? self = null;
         for (int i = 0; i < list.Count; i = i + 1) {
             NatPeerEndpoint e = list[i];
             if (e.PeerName == peerName) {
@@ -92,8 +92,8 @@ public class NatRendezvousHub : IDisposable {
             NatPeerEndpoint other = list[i];
             if (other.PeerName == peerName) { continue; }
             string toSelf = "PEER|" + other.PeerName + "|" + other.PublicIp + "|" + Convert.ToString(other.PublicPort);
-            this.udp.SendTo(toOther, other.PublicIp, other.PublicPort);
-            this.udp.SendTo(toSelf, self.PublicIp, self.PublicPort);
+            this.udp!.SendTo(toOther, other.PublicIp, other.PublicPort);
+            this.udp!.SendTo(toSelf, self.PublicIp, self.PublicPort);
         }
     }
 
@@ -101,7 +101,7 @@ public class NatRendezvousHub : IDisposable {
         this.rooms.Clear();
         this.registeredCount = 0;
         if (this.udp != null) {
-            this.udp.Close();
+            this.udp!.Close();
             this.udp = null;
         }
     }

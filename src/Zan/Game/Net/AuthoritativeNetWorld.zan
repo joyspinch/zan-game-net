@@ -9,7 +9,7 @@ namespace Zan.Game.Net;
 // 串联单端口 KcpUdpServer + AoiGrid 九宫格视野裁剪 + 防加速输入校验 + 定制快照广播。
 // 每名客户端只接收自身及九宫格视野范围内的邻近实体快照，并附带专属 LastAckInputSeq 供客户端和解。
 public class AuthoritativeNetWorld : IDisposable {
-    private KcpUdpServer server;
+    private KcpUdpServer? server;
     private AoiGrid aoi;
     private List<AuthWorldEntity> entities;
     private Dictionary<int, AuthWorldEntity> byEntityId;
@@ -40,9 +40,9 @@ public class AuthoritativeNetWorld : IDisposable {
         this.maxDtSec = 0.1f;
     }
 
-    public static AuthoritativeNetWorld Bind(string host, int port, float minX, float minZ,
+    public static AuthoritativeNetWorld? Bind(string host, int port, float minX, float minZ,
                                              float maxX, float maxZ, float aoiCellSize) {
-        KcpUdpServer srv = KcpUdpServer.Bind(host, port);
+        KcpUdpServer? srv = KcpUdpServer.Bind(host, port);
         if (srv == null) { return null; }
         return new AuthoritativeNetWorld(srv, minX, minZ, maxX, maxZ, aoiCellSize);
     }
@@ -56,19 +56,19 @@ public class AuthoritativeNetWorld : IDisposable {
         if (speed > 0.0f) { this.moveSpeed = speed; }
     }
 
-    public AuthWorldEntity FindByPeerId(int peerId) {
+    public AuthWorldEntity? FindByPeerId(int peerId) {
         AuthWorldEntity found;
         if (this.byPeerId.TryGetValue(peerId, out found)) { return found; }
         return null;
     }
 
-    public AuthWorldEntity FindByConv(int conv) {
+    public AuthWorldEntity? FindByConv(int conv) {
         AuthWorldEntity found;
         if (this.byConv.TryGetValue(conv, out found)) { return found; }
         return null;
     }
 
-    public AuthWorldEntity FindByEntityId(int entityId) {
+    public AuthWorldEntity? FindByEntityId(int entityId) {
         AuthWorldEntity found;
         if (this.byEntityId.TryGetValue(entityId, out found)) { return found; }
         return null;
@@ -77,7 +77,7 @@ public class AuthoritativeNetWorld : IDisposable {
     // 权威瞬移/出生点设置（同步刷新 AoiGrid 所在格）。
     public bool SetEntityPosition(int conv, float x, float y, float z) {
         if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) { return false; }
-        AuthWorldEntity ent = this.FindByConv(conv);
+        AuthWorldEntity? ent = this.FindByConv(conv);
         if (ent == null) { return false; }
         ent.State.X = x;
         ent.State.Y = y;
@@ -89,10 +89,10 @@ public class AuthoritativeNetWorld : IDisposable {
     // 驱动网络收包、权威输入验证积分与断线清理。返回本轮处理的有效输入条数。
     public int Poll(int nowMs) {
         if (this.server == null) { return 0; }
-        this.server.Poll(nowMs);
+        this.server!.Poll(nowMs);
         int processed = 0;
         for (int iter = 0; iter < 256; iter = iter + 1) {
-            KcpPacket pkt = this.server.Recv();
+            KcpPacket? pkt = this.server!.Recv();
             if (pkt == null) { break; }
             AuthWorldEntity ent = this.EnsureEntity(pkt.PeerId, pkt.Conv);
             if (ClientInputCodec.DecodeInto(pkt.Payload, this.inputCmdScratch)
@@ -104,7 +104,7 @@ public class AuthoritativeNetWorld : IDisposable {
         // 清理已超时/断开连接客户端对应的世界实体与 AOI 占位
         for (int i = this.entities.Count - 1; i >= 0; i = i - 1) {
             AuthWorldEntity ent = this.entities[i];
-            if (this.server.FindByPeerId(ent.PeerId) == null) {
+            if (this.server!.FindByPeerId(ent.PeerId) == null) {
                 this.aoi.LeaveQuiet((long)ent.EntityId);
                 this.byEntityId.Remove(ent.EntityId);
                 this.byPeerId.Remove(ent.PeerId);
@@ -130,7 +130,7 @@ public class AuthoritativeNetWorld : IDisposable {
             bool sawSelf = false;
             for (int k = 0; k < this.visibleIdsScratch.Count; k = k + 1) {
                 int eid = (int)this.visibleIdsScratch[k];
-                AuthWorldEntity target = this.FindByEntityId(eid);
+                AuthWorldEntity? target = this.FindByEntityId(eid);
                 if (target != null) {
                     this.broadcastEntitiesScratch.Add(target.State);
                     if (eid == viewer.EntityId) { sawSelf = true; }
@@ -141,7 +141,7 @@ public class AuthoritativeNetWorld : IDisposable {
             }
             byte[] packet = WorldSnapshot.EncodeEntities(
                 this.serverTick, serverTimeMs, viewer.LastAckInputSeq, this.broadcastEntitiesScratch);
-            if (this.server.SendTo(viewer.PeerId, packet) == 0) {
+            if (this.server!.SendTo(viewer.PeerId, packet) == 0) {
                 sent = sent + 1;
             }
         }
@@ -149,7 +149,7 @@ public class AuthoritativeNetWorld : IDisposable {
     }
 
     private AuthWorldEntity EnsureEntity(int peerId, int conv) {
-        AuthWorldEntity existing = this.FindByPeerId(peerId);
+        AuthWorldEntity? existing = this.FindByPeerId(peerId);
         if (existing != null) { return existing; }
         int eid = this.nextEntityId;
         this.nextEntityId = this.nextEntityId + 1;
@@ -200,7 +200,7 @@ public class AuthoritativeNetWorld : IDisposable {
         this.byPeerId.Clear();
         this.byConv.Clear();
         if (this.server != null) {
-            this.server.Dispose();
+            this.server!.Dispose();
             this.server = null;
         }
     }

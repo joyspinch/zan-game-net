@@ -158,7 +158,7 @@ public class LockstepUdpBridge {
         b[o + 3] = (byte)((v >> 24) & 255);
     }
 
-    private static int ReadI32(byte[] b, int o) {
+    private static int ReadI32(byte[]? b, int o) {
         return (b[o] & 255)
             | ((b[o + 1] & 255) << 8)
             | ((b[o + 2] & 255) << 16)

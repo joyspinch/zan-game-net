@@ -35,7 +35,7 @@ public class FramedTcpServer : IDisposable {
         return true;
     }
 
-    public async FramedTcpConnection AcceptAsync() {
+    public async FramedTcpConnection? AcceptAsync() {
         if (!this.listening || this.listenFd < 0) { return null; }
         nint cfd = await AsyncSocket.Accept(this.listenFd);
         if (cfd < 0) { return null; }

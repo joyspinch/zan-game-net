@@ -75,7 +75,7 @@ public class RollbackUdpBridge {
         for (int iter = 0; iter < MaxPacketsPerPump; iter = iter + 1) {
             int n = this.kcp.RecvInto(this.rxBuf);
             if (n == 0) { break; }
-            byte[] pkt = this.rxBuf;
+            byte[]? pkt = this.rxBuf;
             int pktLen = n;
             if (n < 0) {
                 pkt = this.kcp.Recv();
@@ -86,8 +86,8 @@ public class RollbackUdpBridge {
                 int kind = pkt[0] & 255;
                 int frame = ReadI32(pkt, 1);
                 int pid = ReadI32(pkt, 5);
-                int input = ReadI32(pkt, 9);
-                int csum = ReadI32(pkt, 13);
+                int input = ReadI32(pkt!, 9);
+                int csum = ReadI32(pkt!, 13);
                 if (kind == MSG_INPUT) {
                     if (this.rollback.SubmitRemoteInput(frame, pid, input)) {
                         submitted = submitted + 1;
@@ -117,7 +117,7 @@ public class RollbackUdpBridge {
         b[o + 3] = (byte)((v >> 24) & 255);
     }
 
-    private static int ReadI32(byte[] b, int o) {
+    private static int ReadI32(byte[]? b, int o) {
         return (b[o] & 255)
             | ((b[o + 1] & 255) << 8)
             | ((b[o + 2] & 255) << 16)

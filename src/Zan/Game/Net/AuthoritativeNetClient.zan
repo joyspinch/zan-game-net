@@ -7,10 +7,10 @@ namespace Zan.Game.Net;
 
 // 权威多人世界客户端封装：集成 KcpUdpPeer + SnapshotInterpolator + ClientPredictionBuffer。
 public class AuthoritativeNetClient : IDisposable {
-    private KcpUdpPeer peer;
+    private KcpUdpPeer? peer;
     private SnapshotInterpolator interpolator;
     private ClientPredictionBuffer prediction;
-    private WorldSnapshot latestSnapshot;
+    private WorldSnapshot? latestSnapshot;
     private List<ClientInputCmd> unacked;
 
     public AuthoritativeNetClient(KcpUdpPeer udpPeer, int interpDelayMs, int maxExtrapolateMs) {
@@ -21,9 +21,9 @@ public class AuthoritativeNetClient : IDisposable {
         this.unacked = new List<ClientInputCmd>();
     }
 
-    public static AuthoritativeNetClient Bind(string localHost, int localPort, int conv,
+    public static AuthoritativeNetClient? Bind(string localHost, int localPort, int conv,
                                               string serverIp, int serverPort, int interpDelayMs) {
-        KcpUdpPeer p = KcpUdpPeer.Bind(localHost, localPort, conv, serverIp, serverPort);
+        KcpUdpPeer? p = KcpUdpPeer.Bind(localHost, localPort, conv, serverIp, serverPort);
         if (p == null) { return null; }
         return new AuthoritativeNetClient(p, interpDelayMs, 150);
     }
@@ -38,7 +38,7 @@ public class AuthoritativeNetClient : IDisposable {
         ClientInputCmd cmd = this.prediction.RecordInput(mx, my, mz, yaw, buttons, dtSec);
         this.unacked.Add(cmd);
         if (this.peer != null) {
-            this.peer.Send(ClientInputCodec.Encode(cmd));
+            this.peer!.Send(ClientInputCodec.Encode(cmd));
         }
         return cmd;
     }
@@ -46,10 +46,10 @@ public class AuthoritativeNetClient : IDisposable {
     // 驱动 KCP 收发、解码全部到达的权威快照并自动推进预测和解队列。返回新收快照数。
     public int Poll(int nowMs) {
         if (this.peer == null) { return 0; }
-        this.peer.Poll(nowMs);
+        this.peer!.Poll(nowMs);
         int applied = 0;
         for (int i = 0; i < 32; i = i + 1) {
-            byte[] raw = this.peer.Recv();
+            byte[]? raw = this.peer!.Recv();
             if (raw == null) { break; }
             WorldSnapshot snap = WorldSnapshot.Decode(raw);
             if (snap != null && this.interpolator.PushSnapshot(snap)) {
@@ -77,7 +77,7 @@ public class AuthoritativeNetClient : IDisposable {
         this.unacked.Clear();
         this.latestSnapshot = null;
         if (this.peer != null) {
-            this.peer.Dispose();
+            this.peer!.Dispose();
             this.peer = null;
         }
     }

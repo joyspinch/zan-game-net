@@ -139,7 +139,7 @@ public class AuthoritativeNetWorld : IDisposable {
             if (!sawSelf) {
                 this.broadcastEntitiesScratch.Add(viewer.State);
             }
-            byte[] packet = WorldSnapshot.EncodeEntities(
+            byte[]? packet = WorldSnapshot.EncodeEntities(
                 this.serverTick, serverTimeMs, viewer.LastAckInputSeq, this.broadcastEntitiesScratch);
             if (this.server!.SendTo(viewer.PeerId, packet) == 0) {
                 sent = sent + 1;

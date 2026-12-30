@@ -51,7 +51,7 @@ public class AuthoritativeNetClient : IDisposable {
         for (int i = 0; i < 32; i = i + 1) {
             byte[]? raw = this.peer!.Recv();
             if (raw == null) { break; }
-            WorldSnapshot snap = WorldSnapshot.Decode(raw);
+            WorldSnapshot? snap = WorldSnapshot.Decode(raw);
             if (snap != null && this.interpolator.PushSnapshot(snap)) {
                 this.latestSnapshot = snap;
                 this.prediction.AcknowledgeInto(snap.LastAckInputSeq, this.unacked);

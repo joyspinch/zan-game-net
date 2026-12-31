@@ -116,9 +116,9 @@ public class RollbackUdpBridge {
     }
 
     private static int ReadI32(byte[]? b, int o) {
-        return (b[o] & 255)
+        return unchecked((b[o] & 255)
             | ((b[o + 1] & 255) << 8)
             | ((b[o + 2] & 255) << 16)
-            | ((b[o + 3] & 255) << 24);
+            | ((b[o + 3] & 255) << 24));
     }
 }

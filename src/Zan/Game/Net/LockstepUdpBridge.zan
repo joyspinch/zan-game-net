@@ -51,8 +51,8 @@ public class LockstepUdpBridge {
             PlayerCommand c = cmds[i];
             int pid = c != null ? c.playerId : 0;
             int typ = c != null ? c.cmdType : 0;
-            int tx = c != null ? (int)(c.targetX * 1000.0) : 0;
-            int ty = c != null ? (int)(c.targetY * 1000.0) : 0;
+            int tx = c != null ? LockstepUdpBridge.ScaleCoordMilli(c.targetX) : 0;
+            int ty = c != null ? LockstepUdpBridge.ScaleCoordMilli(c.targetY) : 0;
             int tid = c != null ? c.targetId : 0;
             int ext = c != null ? c.extraParam : 0;
             WriteI32(buf, off, pid);
@@ -104,8 +104,8 @@ public class LockstepUdpBridge {
             PlayerCommand c = cmds[i];
             WriteI32(this.txBuf, off, c != null ? c.playerId : 0);
             WriteI32(this.txBuf, off + 4, c != null ? c.cmdType : 0);
-            WriteI32(this.txBuf, off + 8, c != null ? (int)(c.targetX * 1000.0) : 0);
-            WriteI32(this.txBuf, off + 12, c != null ? (int)(c.targetY * 1000.0) : 0);
+            WriteI32(this.txBuf, off + 8, c != null ? LockstepUdpBridge.ScaleCoordMilli(c.targetX) : 0);
+            WriteI32(this.txBuf, off + 12, c != null ? LockstepUdpBridge.ScaleCoordMilli(c.targetY) : 0);
             WriteI32(this.txBuf, off + 16, c != null ? c.targetId : 0);
             WriteI32(this.txBuf, off + 20, c != null ? c.extraParam : 0);
             off = off + CMD_BYTES;
@@ -156,10 +156,17 @@ public class LockstepUdpBridge {
         b[o + 3] = (byte)((v >> 24) & 255);
     }
 
+    private static int ScaleCoordMilli(double v) {
+        if (v != v) { return 0; }
+        if (v > 2147483.0) { return 2147483000; }
+        if (v < -2147483.0) { return -2147483000; }
+        return (int)(v * 1000.0);
+    }
+
     private static int ReadI32(byte[]? b, int o) {
-        return (b[o] & 255)
+        return unchecked((b[o] & 255)
             | ((b[o + 1] & 255) << 8)
             | ((b[o + 2] & 255) << 16)
-            | ((b[o + 3] & 255) << 24);
+            | ((b[o + 3] & 255) << 24));
     }
 }
